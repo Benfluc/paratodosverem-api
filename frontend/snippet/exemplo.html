@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exemplo do snippet ParaTodosVerem — Blog de viagens</title>
+  <style>
+    body { font: 17px/1.6 Georgia, serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    img { max-width: 100%; border-radius: 8px; display: block; }
+    figure { margin: 2rem 0; }
+    .ptv-legenda { font: 14px/1.5 system-ui, sans-serif; color: #555; background: #f3f1ec;
+                   padding: .6rem .8rem; border-radius: 6px; margin: .5rem 0 0; }
+    .painel { font: 14px system-ui, sans-serif; background: #e6f0ec; padding: 1rem; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="painel" role="note">
+    Página de teste: as imagens abaixo foram publicadas <strong>sem alt</strong>.
+    Abra o inspetor de elementos (F12) depois de alguns segundos para ver o <code>alt</code> preenchido.
+  </div>
+
+  <article>
+    <h1>Um fim de semana nas montanhas</h1>
+    <p>Saímos cedo, com o céu ainda claro, rumo à serra.</p>
+
+    <figure>
+      <img src="https://picsum.photos/id/1018/900/600" width="900" height="600" data-ptv-legenda>
+      <figcaption>Vista do mirante no primeiro dia.</figcaption>
+    </figure>
+
+    <p>No caminho, encontramos um companheiro inesperado.</p>
+    <img src="https://picsum.photos/id/237/900/600" width="900" height="600">
+
+    <p>Esta imagem já tem alt e não será alterada:</p>
+    <img src="https://picsum.photos/id/1043/900/400" width="900" height="400" alt="Estrada de terra entre árvores altas">
+
+    <p>Esta é decorativa (alt vazio) e também é respeitada:</p>
+    <img src="https://picsum.photos/id/1067/900/80" width="900" height="80" alt="">
+  </article>
+
+  <!-- Em produção: troque pelo endereço da sua API publicada -->
+  <script src="paratodosverem.js" data-api="http://localhost:8000" defer></script>
+</body>
+</html>

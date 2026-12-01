@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ParaTodosVerem API — demonstração</title>
+  <meta name="description" content="Gere texto alternativo e descrições #ParaTodosVerem para imagens com IA.">
+  <style>
+    :root {
+      --bg: #f6f5f1; --card: #ffffff; --ink: #1c1b19; --muted: #5d5a53;
+      --line: #dedad0; --accent: #0b5d4b; --accent-ink: #ffffff; --soft: #e6f0ec;
+      --erro: #9b1c1c; --erro-bg: #fdecec; --radius: 14px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #151513; --card: #1f1e1b; --ink: #f1efe9; --muted: #b3afa5;
+              --line: #3a3833; --accent: #5cc4a6; --accent-ink: #0d1f1a; --soft: #1d2e29;
+              --erro: #ffb4b4; --erro-bg: #3a1d1d; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+           background: var(--bg); color: var(--ink); }
+    a { color: var(--accent); }
+    .pular { position: absolute; left: -9999px; }
+    .pular:focus { left: 1rem; top: 1rem; background: var(--card); padding: .5rem 1rem; z-index: 10; }
+    header, main, footer { max-width: 1040px; margin: 0 auto; padding: 0 1.25rem; }
+    header { padding-top: 2.5rem; }
+    .marca { font-weight: 700; letter-spacing: .02em; color: var(--accent); font-size: .9rem; text-transform: uppercase; }
+    h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1.15; margin: .4rem 0 .6rem; }
+    .lead { color: var(--muted); max-width: 60ch; margin: 0 0 2rem; }
+    .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; align-items: start; }
+    @media (max-width: 820px) { .grade { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.4rem; }
+    h2 { font-size: 1.15rem; margin: 0 0 1rem; }
+    label { display: block; font-weight: 600; margin: 1rem 0 .35rem; }
+    .dica { color: var(--muted); font-size: .88rem; font-weight: 400; }
+    input[type="url"], textarea, select {
+      width: 100%; font: inherit; color: inherit; background: var(--bg);
+      border: 1px solid var(--line); border-radius: 10px; padding: .65rem .8rem; }
+    textarea { min-height: 88px; resize: vertical; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .soltar { border: 2px dashed var(--line); border-radius: var(--radius); padding: 1.4rem;
+              text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+    .soltar.ativa, .soltar:hover { border-color: var(--accent); background: var(--soft); }
+    .soltar input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .soltar strong { color: var(--accent); }
+    .previa { margin-top: 1rem; display: none; }
+    .previa img { max-width: 100%; max-height: 260px; border-radius: 10px; display: block; margin: 0 auto; }
+    .ou { text-align: center; color: var(--muted); margin: 1rem 0 0; font-size: .9rem; }
+    button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; cursor: pointer; }
+    .primario { background: var(--accent); color: var(--accent-ink); padding: .8rem 1.4rem; margin-top: 1.4rem; width: 100%; }
+    .primario[disabled] { opacity: .6; cursor: progress; }
+    .copiar { background: var(--soft); color: var(--ink); padding: .35rem .75rem; font-size: .85rem; }
+    .vazio { color: var(--muted); }
+    .campo { border-top: 1px solid var(--line); padding: .9rem 0; }
+    .campo:first-of-type { border-top: 0; padding-top: 0; }
+    .campo-topo { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+    .campo h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0; }
+    .campo p, .campo pre { margin: .35rem 0 0; }
+    pre { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: .75rem;
+          overflow-x: auto; font-size: .85rem; white-space: pre-wrap; word-break: break-word; }
+    .selos { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1rem; }
+    .selo { font-size: .78rem; background: var(--soft); border-radius: 999px; padding: .2rem .65rem; }
+    .erro { background: var(--erro-bg); color: var(--erro); border-radius: 10px; padding: .8rem 1rem; }
+    .sobre { margin: 2rem auto; }
+    .sobre ul { padding-left: 1.2rem; }
+    footer { color: var(--muted); font-size: .88rem; padding-bottom: 2.5rem; }
+  </style>
+</head>
+<body>
+  <a class="pular" href="#principal">Pular para o conteúdo</a>
+
+  <header>
+    <div class="marca">#ParaTodosVerem API</div>
+    <h1>Descrições de imagens para quem usa leitor de tela</h1>
+    <p class="lead">Envie uma imagem e receba o texto alternativo (<code>alt</code>) e uma descrição
+      no estilo #ParaTodosVerem, prontos para colocar no seu site ou na legenda da sua publicação.</p>
+  </header>
+
+  <main id="principal">
+    <div class="grade">
+      <form class="card" id="formulario" novalidate>
+        <h2>1. Escolha a imagem</h2>
+
+        <label class="soltar" id="areaSoltar" for="arquivo">
+          <span><strong>Clique para escolher</strong> ou arraste uma imagem para cá</span><br>
+          <span class="dica">JPEG, PNG, WebP ou GIF, até 8 MB</span>
+          <input type="file" id="arquivo" name="imagem" accept="image/*">
+        </label>
+        <div class="previa" id="previa"><img id="previaImg" alt="Prévia da imagem escolhida"></div>
+
+        <p class="ou">ou</p>
+        <label for="url">Endereço (URL) de uma imagem pública</label>
+        <input type="url" id="url" name="image_url" placeholder="https://exemplo.com/foto.jpg" inputmode="url">
+
+        <h2 style="margin-top:1.6rem">2. Ajude a IA (opcional)</h2>
+        <label for="contexto">Contexto da página
+          <span class="dica">— a mesma foto pede descrições diferentes numa loja e numa notícia</span></label>
+        <textarea id="contexto" name="contexto" maxlength="1500"
+          placeholder="Ex.: Página de produto de uma loja de calçados femininos."></textarea>
+
+        <label for="idioma">Idioma da descrição</label>
+        <select id="idioma" name="idioma">
+          <option value="pt-BR" selected>Português (Brasil)</option>
+          <option value="en">Inglês</option>
+          <option value="es">Espanhol</option>
+        </select>
+
+        <button type="submit" class="primario" id="botao">Gerar descrição</button>
+      </form>
+
+      <section class="card" aria-labelledby="tituloResultado">
+        <h2 id="tituloResultado">Resultado</h2>
+        <div id="status" role="status" aria-live="polite" class="vazio">
+          A descrição aparece aqui depois que você enviar uma imagem.
+        </div>
+        <div id="resultado" hidden>
+          <div class="campo">
+            <div class="campo-topo"><h3>Texto alternativo (alt)</h3>
+              <button type="button" class="copiar" data-copiar="alt">Copiar</button></div>
+            <p id="rAlt"></p>
+          </div>
+          <div class="campo">
+            <div class="campo-topo"><h3>Legenda #ParaTodosVerem</h3>
+              <button type="button" class="copiar" data-copiar="longa">Copiar</button></div>
+            <p id="rLonga"></p>
+          </div>
+          <div class="campo" id="blocoTexto" hidden>
+            <h3>Texto encontrado na imagem</h3>
+            <p id="rTexto"></p>
+          </div>
+          <div class="campo">
+            <div class="campo-topo"><h3>HTML pronto</h3>
+              <button type="button" class="copiar" data-copiar="html">Copiar</button></div>
+            <pre id="rHtml"></pre>
+          </div>
+          <div class="selos" id="selos"></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card sobre" aria-labelledby="tituloSobre">
+      <h2 id="tituloSobre">Como usar no seu site</h2>
+      <p>Cole o script abaixo antes de <code>&lt;/body&gt;</code>. Ele encontra as imagens sem
+        atributo <code>alt</code> e preenche a descrição automaticamente.</p>
+      <pre id="codigoSnippet"></pre>
+      <ul>
+        <li>Imagens com <code>alt=""</code> são tratadas como decorativas e não são alteradas.</li>
+        <li>Use <code>data-ptv-ignorar</code> numa imagem para que o script não mexa nela.</li>
+        <li>Use <code>data-ptv-legenda</code> para exibir a legenda #ParaTodosVerem abaixo da imagem.</li>
+      </ul>
+      <p class="dica">As descrições são geradas por IA e podem conter erros. Para conteúdo sensível,
+        revise antes de publicar. Esta demonstração usa um plano gratuito de IA: envie apenas imagens
+        que você pode compartilhar.</p>
+    </section>
+  </main>
+
+  <footer>
+    Projeto de portfólio · <a href="../docs" id="linkDocs">Documentação da API</a>
+  </footer>
+
+  <script>
+    // Endereço da API: ?api=https://... na URL > mesmo servidor (quando servido em /demo) > valor fixo abaixo.
+    const API_PADRAO = "https://SEU-APP.onrender.com"; // troque após o deploy (GitHub Pages)
+    const parametro = new URLSearchParams(location.search).get("api");
+    const API = (parametro || (location.pathname.startsWith("/demo") ? location.origin : API_PADRAO)).replace(/\/$/, "");
+    document.getElementById("linkDocs").href = API + "/docs";
+
+    const $ = (id) => document.getElementById(id);
+    const form = $("formulario"), arquivo = $("arquivo"), url = $("url"), area = $("areaSoltar");
+    const status = $("status"), resultado = $("resultado"), botao = $("botao");
+    let ultimo = null, previaUrl = null;
+
+    $("codigoSnippet").textContent =
+      `<script src="${API}/demo/snippet/paratodosverem.js"\n        data-api="${API}" defer><\/script>`;
+
+    function mostrarPrevia(src) {
+      $("previaImg").src = src;
+      $("previa").style.display = src ? "block" : "none";
+    }
+
+    function escolherArquivo(file) {
+      if (!file) return;
+      if (!file.type.startsWith("image/")) { avisarErro("Escolha um arquivo de imagem."); return; }
+      const transferencia = new DataTransfer();
+      transferencia.items.add(file);
+      arquivo.files = transferencia.files;
+      url.value = "";
+      if (previaUrl) URL.revokeObjectURL(previaUrl);
+      previaUrl = URL.createObjectURL(file);
+      mostrarPrevia(previaUrl);
+    }
+
+    arquivo.addEventListener("change", () => escolherArquivo(arquivo.files[0]));
+    url.addEventListener("input", () => {
+      if (url.value) { arquivo.value = ""; mostrarPrevia(url.value); } else { mostrarPrevia(""); }
+    });
+    ["dragenter", "dragover"].forEach((ev) => area.addEventListener(ev, (e) => { e.preventDefault(); area.classList.add("ativa"); }));
+    ["dragleave", "drop"].forEach((ev) => area.addEventListener(ev, (e) => { e.preventDefault(); area.classList.remove("ativa"); }));
+    area.addEventListener("drop", (e) => escolherArquivo(e.dataTransfer.files[0]));
+    document.addEventListener("paste", (e) => {
+      const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
+      if (item) escolherArquivo(item.getAsFile());
+    });
+
+    function avisarErro(msg) {
+      resultado.hidden = true;
+      status.className = "erro";
+      status.textContent = msg;
+    }
+
+    const escapar = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const dados = new FormData();
+      if (arquivo.files[0]) dados.append("imagem", arquivo.files[0]);
+      else if (url.value.trim()) dados.append("image_url", url.value.trim());
+      else { avisarErro("Escolha uma imagem ou informe uma URL."); return; }
+      if ($("contexto").value.trim()) dados.append("contexto", $("contexto").value.trim());
+      dados.append("idioma", $("idioma").value);
+
+      botao.disabled = true; botao.textContent = "Gerando…";
+      status.className = "vazio"; status.textContent = "Analisando a imagem…";
+      try {
+        const r = await fetch(`${API}/v1/describe`, { method: "POST", body: dados });
+        const corpo = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(corpo.erro || `Erro ${r.status}`);
+        ultimo = corpo;
+        const nomeImg = arquivo.files[0]?.name || url.value.trim() || "imagem.jpg";
+        $("rAlt").textContent = corpo.decorativa ? '(vazio — imagem decorativa)' : corpo.alt;
+        $("rLonga").textContent = corpo.descricao_longa;
+        $("blocoTexto").hidden = !corpo.contem_texto;
+        $("rTexto").textContent = corpo.texto_na_imagem;
+        $("rHtml").textContent = `<img src="${escapar(nomeImg)}" alt="${escapar(corpo.alt)}">`;
+        const uso = corpo.uso || {};
+        const selos = [
+          corpo.cache ? "veio do cache" : "gerado agora",
+          `${corpo.provedor} · ${corpo.modelo}`,
+          `${corpo.tempo_ms} ms`,
+        ];
+        if (!corpo.cache && uso.tokens_entrada != null) selos.push(`${uso.tokens_entrada} tokens entrada · ${uso.tokens_saida} saída`);
+        $("selos").innerHTML = selos.map((s) => `<span class="selo">${escapar(s)}</span>`).join("");
+        status.className = "vazio";
+        status.textContent = "Descrição gerada.";
+        resultado.hidden = false;
+      } catch (err) {
+        avisarErro(err.message === "Failed to fetch"
+          ? "Não foi possível falar com a API. Ela pode estar iniciando (planos gratuitos dormem); tente de novo em alguns segundos."
+          : err.message);
+      } finally {
+        botao.disabled = false; botao.textContent = "Gerar descrição";
+      }
+    });
+
+    document.querySelectorAll("[data-copiar]").forEach((b) => b.addEventListener("click", async () => {
+      if (!ultimo) return;
+      const textos = { alt: ultimo.alt, longa: ultimo.descricao_longa, html: $("rHtml").textContent };
+      await navigator.clipboard.writeText(textos[b.dataset.copiar]);
+      const original = b.textContent; b.textContent = "Copiado!";
+      setTimeout(() => (b.textContent = original), 1500);
+    }));
+  </script>
+</body>
+</html>

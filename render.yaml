@@ -1,0 +1,22 @@
+# Deploy no Render (plano gratuito): New > Blueprint > aponte para este repositório.
+# Depois, em Environment, preencha GEMINI_API_KEY e ajuste ALLOWED_ORIGINS.
+services:
+  - type: web
+    name: paratodosverem-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://SEU-USUARIO.github.io
+      - key: RATE_LIMIT_REQUESTS
+        value: "10"
+      - key: RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
