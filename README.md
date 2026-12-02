@@ -12,7 +12,7 @@ API que recebe uma imagem e devolve **texto alternativo (`alt`)** e uma **descri
 | `frontend/index.html` | Página de demonstração: envia uma imagem e mostra o alt, a legenda e o HTML pronto |
 | `frontend/snippet/paratodosverem.js` | Script para sites: preenche o `alt` das imagens que não têm |
 | `frontend/snippet/exemplo.html` | Página de teste do script |
-| `backend/tests/` | 30 testes automatizados (sem gastar cota de IA) |
+| `backend/tests/` | 64 testes automatizados, incluindo segurança (sem gastar cota de IA) |
 
 ## Arquitetura
 
@@ -60,7 +60,7 @@ Requer Python 3.11 ou superior.
 cd backend
 python -m venv .venv
 # Windows: .venv\Scripts\activate    |    Linux/Mac: source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
 cp .env.example .env        # no Windows: copy .env.example .env
 # edite o .env e cole sua GEMINI_API_KEY (gratuita em https://aistudio.google.com/apikey)
@@ -115,6 +115,7 @@ curl -X POST http://localhost:8000/v1/describe -F "image_url=https://picsum.phot
 1. Suba este repositório para o GitHub (o `.env` fica de fora pelo `.gitignore`).
 2. No Render: **New → Blueprint** e aponte para o repositório (usa o `render.yaml`).
 3. Em **Environment**, preencha `GEMINI_API_KEY` e ajuste `ALLOWED_ORIGINS`.
+4. Confira que `CLIENT_IP_HEADERS=cf-connecting-ip,true-client-ip` está definido. Depois do deploy, `/health` deve mostrar `"ip_cliente_via": "cf-connecting-ip"`. Se mostrar `"conexao"`, o limite por visitante virou um limite único para todos (seguro, mas restritivo).
 
 O `Dockerfile` também serve para o Hugging Face Spaces (SDK Docker, porta 8000).
 
@@ -133,21 +134,31 @@ O `Dockerfile` também serve para o Hugging Face Spaces (SDK Docker, porta 8000)
 |---|---|---|
 | `PROVIDER` | `gemini` | `gemini`, `anthropic` ou `mock` |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | — / `gemini-3.5-flash` | Provedor gratuito |
-| `GEMINI_FALLBACK_MODELS` | `gemini-3.1-flash-lite,gemini-2.5-flash` | Reservas quando o principal está sobrecarregado (503) ou sem cota (429) |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.1-flash-lite,gemini-3.5-flash-lite` | Reservas quando o principal está sobrecarregado (503), sem cota (429) ou retirado (404) |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | — / `claude-haiku-5-5` | Provedor pago |
+| `PROVIDER_TIMEOUT_SECONDS` | `30` | Tempo máximo de espera pelo modelo |
 | `API_KEYS` | vazio | Chaves de clientes (`X-API-Key`). Vazio = demonstração pública |
 | `ALLOWED_ORIGINS` | localhost | Sites autorizados (CORS) |
+| `CLIENT_IP_HEADERS` | vazio | Cabeçalhos confiáveis com o IP real (no Render: `cf-connecting-ip,true-client-ip`). `x-forwarded-for` é sempre ignorado |
 | `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS` | `10` / `60` | Limite por IP ou por chave |
-| `MAX_UPLOAD_MB` | `8` | Tamanho máximo da imagem |
+| `DAILY_LIMIT` | `300` | Teto global de chamadas ao modelo por dia (0 = sem teto) |
+| `MAX_UPLOAD_MB` | `8` | Tamanho máximo do envio (recusado com 413 antes de ser recebido) |
+| `MAX_IMAGE_PIXELS` | `25000000` | Resolução máxima (proteção contra *decompression bomb*) |
 | `MAX_IMAGE_SIDE_PX` | `1024` | Lado maior enviado ao modelo |
 
 ## Segurança e privacidade
 
-- **Anti-SSRF:** URLs que apontam para endereços internos (localhost, rede privada, metadados da nuvem) são recusadas, e cada redirecionamento é revalidado. Risco residual conhecido: *DNS rebinding* entre a validação e o download. Em produção, use um proxy de saída ou fixe o IP resolvido.
-- **Chaves de IA ficam só no servidor.** A `data-key` do snippet é pública por natureza, por isso também existem `ALLOWED_ORIGINS` e o limite de requisições. CORS protege só contra navegadores, não contra scripts.
-- **Pessoas:** o prompt proíbe identificar pessoas pelo nome e inferir características sensíveis (etnia, religião, saúde etc.).
+Resumo das proteções (detalhes, histórico da auditoria e como reportar falhas em [SECURITY.md](SECURITY.md)):
+
+- **Limites que não podem ser forjados:** o IP vem de um cabeçalho definido pelo Cloudflare, nunca do `X-Forwarded-For`. Além do limite por visitante, existe um teto diário global que protege a cota mesmo contra ataques distribuídos.
+- **Envios grandes e imagens maliciosas:** o corpo é cortado em 413 antes de ser recebido inteiro, e a resolução é conferida antes de decodificar a imagem.
+- **Anti-SSRF:** só portas 80/443, só endereços públicos (inclusive IPv6 que embute IPv4), revalidação a cada redirecionamento e conferência do IP realmente conectado (anti-*DNS rebinding*).
+- **Erros sem detalhes internos:** mensagens do Google/Anthropic vão só para o log do servidor.
+- **Cabeçalhos de segurança:** `nosniff`, `X-Frame-Options`, HSTS e CSP estrita nas páginas de demonstração.
+- **Saída da IA higienizada:** caracteres invisíveis removidos e tamanho limitado (texto escrito na imagem pode tentar manipular o modelo).
+- **Chaves de IA só no servidor.** A `data-key` do snippet é pública por natureza; por isso existem `ALLOWED_ORIGINS` e os limites. CORS protege contra navegadores, não contra scripts.
+- **Pessoas:** o prompt proíbe identificar pessoas pelo nome e inferir características sensíveis.
 - **Imagens não são armazenadas:** o cache guarda só o hash da imagem e a descrição gerada.
-- O limitador de requisições fica em memória (um processo). Com várias instâncias, troque por Redis.
 
 ## Limitações da IA
 

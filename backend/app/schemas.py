@@ -1,6 +1,13 @@
 """Modelos de dados da API."""
 
+import re
+
 from pydantic import BaseModel, Field, field_validator
+
+# Caracteres de controle (exceto quebra de linha e tabulação) e marcas invisíveis de direção,
+# que poderiam esconder ou embaralhar texto vindo do modelo (ex.: por injeção via imagem)
+_INVISIVEIS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f​-‏‪-‮⁦-⁩]")
+_LIMITES = {"alt": 300, "descricao_longa": 2000, "texto_na_imagem": 2000}
 
 
 class Descricao(BaseModel):
@@ -17,6 +24,15 @@ class Descricao(BaseModel):
     @classmethod
     def _texto_nulo_vira_vazio(cls, valor):
         return "" if valor is None else valor
+
+    # O texto vem de um modelo de IA e pode ter sido manipulado por texto escrito na própria
+    # imagem: limpamos caracteres invisíveis e limitamos o tamanho antes de devolver ao site.
+    @field_validator("alt", "descricao_longa", "texto_na_imagem", mode="after")
+    @classmethod
+    def _higienizar(cls, valor: str, info):
+        valor = _INVISIVEIS.sub("", valor).strip()
+        limite = _LIMITES[info.field_name]
+        return valor if len(valor) <= limite else valor[: limite - 1].rstrip() + "…"
 
     @field_validator("contem_texto", "decorativa", mode="before")
     @classmethod

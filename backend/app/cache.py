@@ -10,7 +10,8 @@ from .schemas import Descricao
 
 
 class CacheDescricoes:
-    def __init__(self, caminho: str):
+    def __init__(self, caminho: str, max_entradas: int = 50_000):
+        self.max_entradas = max_entradas
         self._lock = threading.Lock()
         self._con = sqlite3.connect(caminho, check_same_thread=False)
         self._con.execute(
@@ -40,6 +41,15 @@ class CacheDescricoes:
                 "INSERT OR REPLACE INTO descricoes (chave, resposta, criado_em) VALUES (?, ?, ?)",
                 (chave, descricao.model_dump_json(), time.time()),
             )
+            # Tamanho limitado: ao passar do máximo, apaga os 10% mais antigos (evita encher o disco)
+            total = self._con.execute("SELECT COUNT(*) FROM descricoes").fetchone()[0]
+            if total > self.max_entradas:
+                excesso = total - self.max_entradas + max(1, self.max_entradas // 10)
+                self._con.execute(
+                    "DELETE FROM descricoes WHERE chave IN "
+                    "(SELECT chave FROM descricoes ORDER BY criado_em ASC LIMIT ?)",
+                    (excesso,),
+                )
             self._con.commit()
 
     def total(self) -> int:

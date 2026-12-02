@@ -13,12 +13,19 @@ services:
       - key: GEMINI_MODEL
         value: gemini-3.5-flash
       - key: GEMINI_FALLBACK_MODELS
-        value: gemini-3.1-flash-lite,gemini-2.5-flash
+        value: gemini-3.1-flash-lite,gemini-3.5-flash-lite
       - key: GEMINI_API_KEY
         sync: false
+      # IP real do visitante: cabeçalhos definidos pelo Cloudflare, que fica na frente do Render.
+      # Nunca use X-Forwarded-For aqui: o Render repassa o valor enviado pelo visitante.
+      - key: CLIENT_IP_HEADERS
+        value: cf-connecting-ip,true-client-ip
       - key: ALLOWED_ORIGINS
-        value: https://SEU-USUARIO.github.io
+        value: https://benfluc.github.io
       - key: RATE_LIMIT_REQUESTS
         value: "10"
       - key: RATE_LIMIT_WINDOW_SECONDS
         value: "60"
+      # Teto global de descrições por dia, somando todos os visitantes
+      - key: DAILY_LIMIT
+        value: "300"

@@ -22,6 +22,7 @@ def _erro(codigo: int, status: str):
 SOBRECARGA = _erro(503, "UNAVAILABLE")
 COTA = _erro(429, "RESOURCE_EXHAUSTED")
 CHAVE_INVALIDA = _erro(400, "INVALID_ARGUMENT")
+RETIRADO = _erro(404, "NOT_FOUND")
 
 
 class ClienteFalso:
@@ -41,7 +42,7 @@ class ClienteFalso:
         return SimpleNamespace(text=item, usage_metadata=meta)
 
 
-def _provedor(roteiro, reservas=("gemini-3.1-flash-lite", "gemini-2.5-flash")):
+def _provedor(roteiro, reservas=("gemini-3.1-flash-lite", "gemini-3.5-flash-lite")):
     cliente = ClienteFalso(roteiro)
     provedor = ProvedorGemini(
         "", "gemini-3.5-flash", reservas=list(reservas), tentativas=2, espera_inicial=0, cliente=cliente
@@ -111,3 +112,34 @@ def test_api_devolve_503_com_retry_after(tmp_path):
     assert r.status_code == 503
     assert r.headers["Retry-After"] == "15"
     assert "sobrecarregado" in r.json()["erro"]
+
+
+def test_modelo_retirado_404_pula_para_o_proximo():
+    # Erro real visto em 02/12/2026: gemini-2.5-flash "no longer available to new users"
+    provedor, cliente = _provedor([SOBRECARGA, SOBRECARGA, RETIRADO, JSON_OK])
+    r = provedor.descrever(b"jpeg", "pedido", "system")
+    assert r.modelo == "gemini-3.5-flash-lite"
+    assert cliente.modelos_chamados[-2:] == ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]
+
+
+def test_todos_retirados_vira_erro_de_configuracao_nao_temporario():
+    provedor, _ = _provedor([RETIRADO] * 3)
+    with pytest.raises(ErroProvedor) as info:
+        provedor.descrever(b"jpeg", "pedido", "system")
+    assert info.value.temporario is False
+    assert "configurado" in str(info.value)
+
+
+def test_mensagem_do_google_nunca_chega_ao_usuario():
+    erro = errors.ClientError(400, {"error": {"code": 400, "message": "API key not valid. Key AIzaSyFAKE", "status": "INVALID_ARGUMENT"}})
+    provedor, _ = _provedor([erro])
+    with pytest.raises(ErroProvedor) as info:
+        provedor.descrever(b"jpeg", "pedido", "system")
+    assert "AIza" not in str(info.value) and "API key" not in str(info.value)
+
+
+def test_reservas_padrao_nao_usam_modelos_restritos():
+    from app.config import Settings
+
+    reservas = Settings(_env_file=None).gemini_fallback_list
+    assert not any(m.startswith("gemini-2.") for m in reservas)

@@ -1,0 +1,13 @@
+# Nada de segredos, dados locais ou ferramentas na imagem
+**/.env
+**/.env.*
+!**/.env.example
+**/*.sqlite3
+**/__pycache__/
+**/.pytest_cache/
+**/.venv/
+**/venv/
+.git/
+.github/
+backend/tests/
+*.md

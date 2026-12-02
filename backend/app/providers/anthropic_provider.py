@@ -1,21 +1,24 @@
 """Provedor Anthropic Claude (pago). Basta definir PROVIDER=anthropic e ANTHROPIC_API_KEY."""
 
 import base64
+import logging
 
 import anthropic
 
 from ..schemas import Uso
 from .base import ErroProvedor, Provedor, ResultadoProvedor, extrair_json
 
+log = logging.getLogger("paratodosverem.anthropic")
+
 
 class ProvedorAnthropic(Provedor):
     nome = "anthropic"
 
-    def __init__(self, api_key: str, modelo: str):
+    def __init__(self, api_key: str, modelo: str, timeout_segundos: float = 30.0):
         if not api_key:
-            raise ErroProvedor("ANTHROPIC_API_KEY não configurada.")
+            raise ErroProvedor("Provedor de IA não configurado.")
         self.modelo = modelo
-        self._cliente = anthropic.Anthropic(api_key=api_key)
+        self._cliente = anthropic.Anthropic(api_key=api_key, timeout=timeout_segundos, max_retries=2)
 
     def descrever(self, imagem_jpeg: bytes, pedido: str, system: str) -> ResultadoProvedor:
         try:
@@ -40,12 +43,18 @@ class ProvedorAnthropic(Provedor):
                     }
                 ],
             )
+        except (anthropic.RateLimitError, anthropic.InternalServerError, anthropic.APIConnectionError) as exc:
+            log.warning("Claude indisponível: %r", exc)
+            raise ErroProvedor(
+                "O serviço de IA está sobrecarregado no momento. Tente de novo em alguns segundos.",
+                temporario=True,
+            ) from exc
         except Exception as exc:
-            raise ErroProvedor(f"Falha ao chamar o Claude: {exc}") from exc
+            log.warning("Claude recusou o pedido: %r", exc)
+            raise ErroProvedor(
+                "O serviço de IA recusou o pedido. Se o problema continuar, avise o responsável pelo site."
+            ) from exc
 
         texto = "".join(b.text for b in resposta.content if getattr(b, "type", "") == "text")
-        uso = Uso(
-            tokens_entrada=resposta.usage.input_tokens,
-            tokens_saida=resposta.usage.output_tokens,
-        )
-        return ResultadoProvedor(descricao=extrair_json(texto), uso=uso)
+        uso = Uso(tokens_entrada=resposta.usage.input_tokens, tokens_saida=resposta.usage.output_tokens)
+        return ResultadoProvedor(descricao=extrair_json(texto), uso=uso, modelo=self.modelo)

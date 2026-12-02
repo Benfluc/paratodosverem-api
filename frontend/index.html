@@ -89,8 +89,10 @@
         <div class="previa" id="previa"><img id="previaImg" alt="Prévia da imagem escolhida"></div>
 
         <p class="ou">ou</p>
-        <label for="url">Endereço (URL) de uma imagem pública</label>
-        <input type="url" id="url" name="image_url" placeholder="https://exemplo.com/foto.jpg" inputmode="url">
+        <label for="url">Endereço (URL) de uma imagem pública
+          <span class="dica" id="dicaUrl">— pode ser o link da imagem ou de uma notícia (usamos a imagem de destaque)</span></label>
+        <input type="url" id="url" name="image_url" placeholder="https://exemplo.com/foto.jpg" inputmode="url"
+               maxlength="2048" aria-describedby="dicaUrl">
 
         <h2 style="margin-top:1.6rem">2. Ajude a IA (opcional)</h2>
         <label for="contexto">Contexto da página
@@ -177,6 +179,8 @@
       $("previaImg").src = src;
       $("previa").style.display = src ? "block" : "none";
     }
+    // Link de página (não de imagem) ou imagem bloqueada: esconde a prévia quebrada
+    $("previaImg").addEventListener("error", () => { $("previa").style.display = "none"; });
 
     function escolherArquivo(file) {
       if (!file) return;

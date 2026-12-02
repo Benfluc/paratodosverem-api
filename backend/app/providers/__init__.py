@@ -10,12 +10,17 @@ def criar_provedor(settings: Settings) -> Provedor:
         from .gemini import ProvedorGemini
 
         return ProvedorGemini(
-            settings.gemini_api_key, settings.gemini_model, reservas=settings.gemini_fallback_list
+            settings.gemini_api_key,
+            settings.gemini_model,
+            reservas=settings.gemini_fallback_list,
+            timeout_segundos=settings.provider_timeout_seconds,
         )
     if nome == "anthropic":
         from .anthropic_provider import ProvedorAnthropic
 
-        return ProvedorAnthropic(settings.anthropic_api_key, settings.anthropic_model)
+        return ProvedorAnthropic(
+            settings.anthropic_api_key, settings.anthropic_model, timeout_segundos=settings.provider_timeout_seconds
+        )
     if nome == "mock":
         from .mock import ProvedorMock
 
