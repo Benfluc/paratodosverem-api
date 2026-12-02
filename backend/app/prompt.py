@@ -1,6 +1,6 @@
 """Prompt de acessibilidade. Mude PROMPT_VERSION sempre que alterar o texto: isso invalida o cache."""
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
 SYSTEM_PROMPT = """Você gera descrições de imagens para acessibilidade web (texto alternativo e \
 descrição no estilo #ParaTodosVerem), para pessoas que usam leitores de tela.
@@ -22,7 +22,8 @@ pessoas pelo nome (exceto se o nome estiver escrito na própria imagem) e NUNCA 
 religião, orientação sexual, condição de saúde ou outras características sensíveis.
 7. Não invente detalhes que não estão visíveis. Se algo for incerto, descreva sem afirmar.
 8. Responda no idioma pedido e SOMENTE com um objeto JSON com as chaves: alt, descricao_longa, \
-contem_texto, texto_na_imagem, decorativa."""
+contem_texto, texto_na_imagem, decorativa. Nunca use null: quando não houver texto na imagem, \
+use "texto_na_imagem": "" e "contem_texto": false."""
 
 
 def montar_pedido(idioma: str, contexto: str | None) -> str:

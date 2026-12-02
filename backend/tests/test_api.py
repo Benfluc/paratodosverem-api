@@ -162,6 +162,25 @@ def test_extrair_json_decorativa_zera_alt():
     assert extrair_json(texto).alt == ""
 
 
+def test_extrair_json_aceita_null():
+    # Resposta real do Gemini para uma foto sem texto (cabana A-frame): texto_na_imagem = null
+    texto = (
+        '{"alt":"Cabana em formato de A com fachada de madeira em um campo verde",'
+        '"descricao_longa":"Casa triangular com telhado escuro e paredes de madeira.",'
+        '"contem_texto":false,"texto_na_imagem":null,"decorativa":false}'
+    )
+    descricao = extrair_json(texto)
+    assert descricao.texto_na_imagem == ""
+    assert descricao.alt.startswith("Cabana")
+
+
+def test_extrair_json_campos_ausentes_ou_nulos():
+    descricao = extrair_json('{"alt":"Gato","descricao_longa":null,"contem_texto":null}')
+    assert descricao.descricao_longa == ""
+    assert descricao.contem_texto is False
+    assert descricao.decorativa is False
+
+
 def test_extrair_json_invalido():
     with pytest.raises(ErroProvedor):
         extrair_json("não consegui descrever")
