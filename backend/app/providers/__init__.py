@@ -9,7 +9,9 @@ def criar_provedor(settings: Settings) -> Provedor:
     if nome == "gemini":
         from .gemini import ProvedorGemini
 
-        return ProvedorGemini(settings.gemini_api_key, settings.gemini_model)
+        return ProvedorGemini(
+            settings.gemini_api_key, settings.gemini_model, reservas=settings.gemini_fallback_list
+        )
     if nome == "anthropic":
         from .anthropic_provider import ProvedorAnthropic
 

@@ -149,13 +149,15 @@ def create_app(settings: Settings | None = None, provedor: Provedor | None = Non
         try:
             resultado = provedor.descrever(jpeg, montar_pedido(idioma, contexto), SYSTEM_PROMPT)
         except ErroProvedor as exc:
+            if exc.temporario:
+                raise ErroApi(503, str(exc), {"Retry-After": "15"}) from exc
             raise ErroApi(502, str(exc)) from exc
 
         app.state.cache.salvar(chave, resultado.descricao)
         return RespostaDescricao(
             **resultado.descricao.model_dump(),
             provedor=provedor.nome,
-            modelo=provedor.modelo,
+            modelo=resultado.modelo or provedor.modelo,
             cache=False,
             tempo_ms=int((time.perf_counter() - inicio) * 1000),
             uso=resultado.uso,

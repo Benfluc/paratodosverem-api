@@ -12,7 +12,7 @@ API que recebe uma imagem e devolve **texto alternativo (`alt`)** e uma **descri
 | `frontend/index.html` | Página de demonstração: envia uma imagem e mostra o alt, a legenda e o HTML pronto |
 | `frontend/snippet/paratodosverem.js` | Script para sites: preenche o `alt` das imagens que não têm |
 | `frontend/snippet/exemplo.html` | Página de teste do script |
-| `backend/tests/` | 23 testes automatizados (sem gastar cota de IA) |
+| `backend/tests/` | 30 testes automatizados (sem gastar cota de IA) |
 
 ## Arquitetura
 
@@ -28,6 +28,7 @@ Página de demonstração ─────────┤
         │ 3. consulta o cache (SQLite, por hash)          │──► acerto: devolve na hora, custo zero
         │ 4. reduz a imagem para 1024 px (menos tokens)   │
         │ 5. chama o provedor: Gemini | Claude | mock     │
+        │    (503/429: tenta de novo e usa modelo reserva)│
         │ 6. valida o JSON e salva no cache               │
         └─────────────────────────────────────────────────┘
 ```
@@ -132,6 +133,7 @@ O `Dockerfile` também serve para o Hugging Face Spaces (SDK Docker, porta 8000)
 |---|---|---|
 | `PROVIDER` | `gemini` | `gemini`, `anthropic` ou `mock` |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | — / `gemini-3.5-flash` | Provedor gratuito |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.1-flash-lite,gemini-2.5-flash` | Reservas quando o principal está sobrecarregado (503) ou sem cota (429) |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | — / `claude-haiku-5-5` | Provedor pago |
 | `API_KEYS` | vazio | Chaves de clientes (`X-API-Key`). Vazio = demonstração pública |
 | `ALLOWED_ORIGINS` | localhost | Sites autorizados (CORS) |

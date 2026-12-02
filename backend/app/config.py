@@ -13,6 +13,8 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash"
+    # Modelos reservas, usados quando o principal está sobrecarregado (503) ou sem cota (429)
+    gemini_fallback_models: str = "gemini-3.1-flash-lite,gemini-2.5-flash"
 
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-haiku-5-5"
@@ -38,6 +40,10 @@ class Settings(BaseSettings):
 
     # Atrás de proxy reverso (Render, HF Spaces), confiar no cabeçalho X-Forwarded-For
     trust_proxy: bool = True
+
+    @property
+    def gemini_fallback_list(self) -> list[str]:
+        return [m.strip() for m in self.gemini_fallback_models.split(",") if m.strip()]
 
     @property
     def api_keys_set(self) -> set[str]:

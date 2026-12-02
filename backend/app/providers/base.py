@@ -9,13 +9,21 @@ from ..schemas import Descricao, Uso
 
 
 class ErroProvedor(Exception):
-    """Falha ao chamar o modelo ou ao interpretar a resposta."""
+    """Falha ao chamar o modelo ou ao interpretar a resposta.
+
+    `temporario=True` indica sobrecarga ou cota momentânea do provedor: vale tentar de novo.
+    """
+
+    def __init__(self, mensagem: str, temporario: bool = False):
+        super().__init__(mensagem)
+        self.temporario = temporario
 
 
 @dataclass
 class ResultadoProvedor:
     descricao: Descricao
     uso: Uso
+    modelo: str | None = None  # modelo que de fato respondeu (pode ser um reserva)
 
 
 class Provedor(ABC):
