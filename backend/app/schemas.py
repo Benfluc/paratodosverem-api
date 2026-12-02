@@ -45,9 +45,18 @@ class Uso(BaseModel):
     tokens_saida: int | None = None
 
 
+class Etapas(BaseModel):
+    """Tempo gasto em cada etapa, em ms: mostra se a demora é da imagem ou da IA."""
+
+    obter_imagem: int = 0
+    preparar_imagem: int = 0
+    modelo_ia: int = 0
+
+
 class RespostaDescricao(Descricao):
     provedor: str
     modelo: str
     cache: bool
     tempo_ms: int
+    etapas_ms: Etapas = Etapas()
     uso: Uso

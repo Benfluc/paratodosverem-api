@@ -12,6 +12,7 @@ recebe uma mensagem genérica em português.
 """
 
 import logging
+import threading
 import time
 
 from google import genai
@@ -24,6 +25,8 @@ log = logging.getLogger("paratodosverem.gemini")
 
 _TEMPORARIOS = {429, 500, 503, 504}  # problema momentâneo: tentar de novo / trocar de modelo
 _MODELO_INDISPONIVEL = {404}  # modelo retirado ou inexistente para esta conta: pular para o próximo
+# Por quanto tempo (s) evitar um modelo depois de cada tipo de falha. 0 = falha de conexão/timeout.
+_PAUSA = {429: 60.0, 500: 20.0, 503: 20.0, 504: 20.0, 0: 20.0, 404: 3600.0}
 
 
 class ProvedorGemini(Provedor):
@@ -35,7 +38,7 @@ class ProvedorGemini(Provedor):
         modelo: str,
         reservas: list[str] | None = None,
         tentativas: int = 2,
-        espera_inicial: float = 1.5,
+        espera_inicial: float = 1.0,
         timeout_segundos: float = 30.0,
         cliente=None,
     ):
@@ -45,6 +48,8 @@ class ProvedorGemini(Provedor):
         self.reservas = [m for m in (reservas or []) if m and m != modelo]
         self.tentativas = max(1, tentativas)
         self.espera_inicial = espera_inicial
+        self._pausados: dict[str, float] = {}
+        self._lock = threading.Lock()
         self._cliente = cliente or genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(timeout=int(timeout_segundos * 1000)),  # em ms
@@ -62,32 +67,61 @@ class ProvedorGemini(Provedor):
             ),
         )
 
+    # --- "Disjuntor": lembra por um tempo que um modelo está ocupado -----------------------------
+    # Sem isso, CADA pedido gastava segundos tentando de novo um modelo que acabou de recusar
+    # (ex.: cota por minuto esgotada) antes de chegar ao reserva.
+
+    def _pausar(self, modelo: str, codigo: int) -> None:
+        segundos = _PAUSA.get(codigo, 20.0)
+        with self._lock:
+            self._pausados[modelo] = time.monotonic() + segundos
+        log.info("Modelo %s em pausa por %.0fs (código %s)", modelo, segundos, codigo)
+
+    def _liberar(self, modelo: str) -> None:
+        with self._lock:
+            self._pausados.pop(modelo, None)
+
+    def _em_pausa(self, modelo: str) -> bool:
+        with self._lock:
+            ate = self._pausados.get(modelo)
+        return ate is not None and time.monotonic() < ate
+
+    def modelos_em_ordem(self) -> list[str]:
+        todos = [self.modelo, *self.reservas]
+        livres = [m for m in todos if not self._em_pausa(m)]
+        # Todos em pausa: tenta a lista inteira mesmo assim (melhor que recusar sem tentar)
+        return livres or todos
+
     def descrever(self, imagem_jpeg: bytes, pedido: str, system: str) -> ResultadoProvedor:
         codigos: list[int] = []
 
-        for indice, modelo in enumerate([self.modelo, *self.reservas]):
-            tentativas = self.tentativas if indice == 0 else 1
+        for modelo in self.modelos_em_ordem():
+            tentativas = self.tentativas if modelo == self.modelo else 1
             for tentativa in range(tentativas):
                 try:
                     resposta = self._chamar(modelo, imagem_jpeg, pedido, system)
                 except errors.APIError as exc:
                     log.warning("Gemini %s respondeu %s %s: %s", modelo, exc.code, exc.status, exc.message)
                     codigos.append(exc.code)
-                    if exc.code in _MODELO_INDISPONIVEL:
-                        break  # não adianta repetir: vai para o próximo modelo
-                    if exc.code not in _TEMPORARIOS:
+                    if exc.code not in _TEMPORARIOS and exc.code not in _MODELO_INDISPONIVEL:
                         # 400/401/403: chave inválida, pedido recusado etc. Detalhe só no log.
                         raise ErroProvedor(
                             "O serviço de IA recusou o pedido. Se o problema continuar, avise o "
                             "responsável pelo site."
                         ) from exc
-                    if tentativa + 1 < tentativas:
-                        time.sleep(self.espera_inicial * (2**tentativa))
+                    # 404 (retirado) e 429 (cota por minuto): repetir não adianta, vai direto ao próximo.
+                    # 5xx: uma nova tentativa rápida, e só então pausa o modelo.
+                    if exc.code in (429, *_MODELO_INDISPONIVEL) or tentativa + 1 >= tentativas:
+                        self._pausar(modelo, exc.code)
+                        break
+                    time.sleep(self.espera_inicial * (2**tentativa))
                     continue
                 except Exception as exc:  # rede, timeout etc.
                     log.warning("Falha de conexão com o Gemini (%s): %r", modelo, exc)
                     codigos.append(0)
+                    self._pausar(modelo, 0)
                     break
+                self._liberar(modelo)
                 return self._converter(resposta, modelo)
 
         if codigos and all(c == 429 for c in codigos):

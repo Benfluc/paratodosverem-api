@@ -184,3 +184,19 @@ def test_extrair_json_campos_ausentes_ou_nulos():
 def test_extrair_json_invalido():
     with pytest.raises(ErroProvedor):
         extrair_json("não consegui descrever")
+
+
+def test_resposta_informa_tempo_por_etapa(ambiente):
+    cliente, _ = ambiente()
+    corpo = cliente.post("/v1/describe", files={"imagem": ("a.png", _png(), "image/png")}).json()
+    assert set(corpo["etapas_ms"]) == {"obter_imagem", "preparar_imagem", "modelo_ia"}
+    assert all(v >= 0 for v in corpo["etapas_ms"].values())
+
+
+def test_jpeg_grande_reduzido_sem_perder_tamanho_final():
+    from app.image_utils import normalizar_imagem
+
+    buf = io.BytesIO()
+    Image.new("RGB", (4000, 3000), (90, 120, 40)).save(buf, "JPEG", quality=90)
+    saida = Image.open(io.BytesIO(normalizar_imagem(buf.getvalue(), 1024, 25_000_000)))
+    assert saida.size == (1024, 768)

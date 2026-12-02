@@ -143,3 +143,44 @@ def test_reservas_padrao_nao_usam_modelos_restritos():
 
     reservas = Settings(_env_file=None).gemini_fallback_list
     assert not any(m.startswith("gemini-2.") for m in reservas)
+
+
+# --- Lentidão na 2ª imagem (02/12/2026): o modelo ocupado era retentado a cada pedido ---------
+
+def test_segundo_pedido_pula_modelo_sem_cota():
+    provedor, cliente = _provedor([COTA, JSON_OK, JSON_OK])
+    provedor.descrever(b"jpeg", "pedido", "system")
+    assert cliente.modelos_chamados == ["gemini-3.5-flash", "gemini-3.1-flash-lite"]  # 429: sem repetir
+    cliente.modelos_chamados.clear()
+    r = provedor.descrever(b"jpeg", "pedido", "system")
+    assert cliente.modelos_chamados == ["gemini-3.1-flash-lite"]  # vai direto ao reserva
+    assert r.modelo == "gemini-3.1-flash-lite"
+
+
+def test_modelo_sobrecarregado_fica_em_pausa():
+    provedor, cliente = _provedor([SOBRECARGA, SOBRECARGA, JSON_OK, JSON_OK])
+    provedor.descrever(b"jpeg", "pedido", "system")
+    cliente.modelos_chamados.clear()
+    provedor.descrever(b"jpeg", "pedido", "system")
+    assert cliente.modelos_chamados == ["gemini-3.1-flash-lite"]
+
+
+def test_pausa_expira_e_principal_volta(monkeypatch):
+    import app.providers.gemini as modulo
+
+    agora = [1000.0]
+    monkeypatch.setattr(modulo.time, "monotonic", lambda: agora[0])
+    provedor, cliente = _provedor([COTA, JSON_OK, JSON_OK])
+    provedor.descrever(b"jpeg", "pedido", "system")
+    agora[0] += 61  # passou a pausa de 60 s da cota por minuto
+    cliente.modelos_chamados.clear()
+    r = provedor.descrever(b"jpeg", "pedido", "system")
+    assert r.modelo == "gemini-3.5-flash"
+
+
+def test_todos_em_pausa_ainda_tenta():
+    provedor, cliente = _provedor([COTA, COTA, COTA, JSON_OK])
+    with pytest.raises(ErroProvedor):
+        provedor.descrever(b"jpeg", "pedido", "system")
+    r = provedor.descrever(b"jpeg", "pedido", "system")  # todos pausados: tenta mesmo assim
+    assert r.modelo == "gemini-3.5-flash"

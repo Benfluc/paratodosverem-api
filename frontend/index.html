@@ -225,6 +225,13 @@
 
       botao.disabled = true; botao.textContent = "Gerando…";
       status.className = "vazio"; status.textContent = "Analisando a imagem…";
+      // Cronômetro no botão (não no status, para o leitor de tela não anunciar a cada segundo)
+      const inicio = Date.now();
+      const cronometro = setInterval(() => {
+        const s = Math.round((Date.now() - inicio) / 1000);
+        botao.textContent = `Gerando… ${s}s`;
+        if (s === 12) status.textContent = "Ainda trabalhando: o serviço de IA está mais lento agora, aguarde.";
+      }, 1000);
       try {
         const r = await fetch(`${API}/v1/describe`, { method: "POST", body: dados });
         const corpo = await r.json().catch(() => ({}));
@@ -237,11 +244,16 @@
         $("rTexto").textContent = corpo.texto_na_imagem;
         $("rHtml").textContent = `<img src="${escapar(nomeImg)}" alt="${escapar(corpo.alt)}">`;
         const uso = corpo.uso || {};
+        const seg = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(1).replace(".", ",")} s` : `${ms} ms`);
+        const et = corpo.etapas_ms || {};
         const selos = [
           corpo.cache ? "veio do cache" : "gerado agora",
           `${corpo.provedor} · ${corpo.modelo}`,
-          `${corpo.tempo_ms} ms`,
+          `total ${seg(corpo.tempo_ms)}`,
         ];
+        if (!corpo.cache && et.modelo_ia != null) {
+          selos.push(`IA ${seg(et.modelo_ia)} · imagem ${seg((et.obter_imagem || 0) + (et.preparar_imagem || 0))}`);
+        }
         if (!corpo.cache && uso.tokens_entrada != null) selos.push(`${uso.tokens_entrada} tokens entrada · ${uso.tokens_saida} saída`);
         $("selos").innerHTML = selos.map((s) => `<span class="selo">${escapar(s)}</span>`).join("");
         status.className = "vazio";
@@ -252,6 +264,7 @@
           ? "Não foi possível falar com a API. Ela pode estar iniciando (planos gratuitos dormem); tente de novo em alguns segundos."
           : err.message);
       } finally {
+        clearInterval(cronometro);
         botao.disabled = false; botao.textContent = "Gerar descrição";
       }
     });

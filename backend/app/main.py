@@ -24,7 +24,7 @@ from .image_utils import ErroImagem, baixar_imagem, hash_bytes, normalizar_image
 from .prompt import PROMPT_VERSION, SYSTEM_PROMPT, montar_pedido
 from .providers import ErroProvedor, Provedor, criar_provedor
 from .ratelimit import CotaDiaria, LimitadorRequisicoes
-from .schemas import RespostaDescricao, Uso
+from .schemas import Etapas, RespostaDescricao, Uso
 from .seguranca import CabecalhosSeguranca, LimiteCorpo
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -145,7 +145,11 @@ def create_app(settings: Settings | None = None, provedor: Provedor | None = Non
             raise ErroApi(422, "Idioma inválido. Use um código como pt-BR, en ou es.")
         contexto = (contexto or "").strip()[:MAX_CONTEXTO] or None
 
+        def _ms(desde: float) -> int:
+            return int((time.perf_counter() - desde) * 1000)
+
         # 1) Obter os bytes da imagem
+        t_obter = time.perf_counter()
         try:
             if imagem is not None and imagem.filename:
                 dados = imagem.file.read(settings.max_upload_bytes + 1)
@@ -166,6 +170,8 @@ def create_app(settings: Settings | None = None, provedor: Provedor | None = Non
             log.info("Falha ao obter imagem por URL: %r", exc)
             raise ErroApi(422, "Não foi possível baixar a imagem desse endereço. Tente enviar o arquivo.") from exc
 
+        etapas = Etapas(obter_imagem=_ms(t_obter))
+
         # 2) Cache
         provedor = _provedor()
         chave = CacheDescricoes.montar_chave(
@@ -178,21 +184,25 @@ def create_app(settings: Settings | None = None, provedor: Provedor | None = Non
                 provedor=provedor.nome,
                 modelo=provedor.modelo,
                 cache=True,
-                tempo_ms=int((time.perf_counter() - inicio) * 1000),
+                tempo_ms=_ms(inicio),
+                etapas_ms=etapas,
                 uso=Uso(tokens_entrada=0, tokens_saida=0),
             )
 
         # 3) Normalizar e chamar o modelo (respeitando o teto diário global)
+        t_preparar = time.perf_counter()
         try:
             jpeg = normalizar_imagem(dados, settings.max_image_side_px, settings.max_image_pixels)
         except ErroImagem as exc:
             raise ErroApi(422, str(exc)) from exc
+        etapas.preparar_imagem = _ms(t_preparar)
         if not app.state.cota.consumir():
             raise ErroApi(
                 503,
                 "A demonstração atingiu o limite de descrições de hoje. Volte amanhã!",
                 {"Retry-After": "3600"},
             )
+        t_modelo = time.perf_counter()
         try:
             resultado = provedor.descrever(jpeg, montar_pedido(idioma, contexto), SYSTEM_PROMPT)
         except ErroProvedor as exc:
@@ -201,13 +211,20 @@ def create_app(settings: Settings | None = None, provedor: Provedor | None = Non
                 raise ErroApi(503, str(exc), {"Retry-After": "15"}) from exc
             raise ErroApi(502, str(exc)) from exc
 
+        etapas.modelo_ia = _ms(t_modelo)
         app.state.cache.salvar(chave, resultado.descricao)
+        modelo_usado = resultado.modelo or provedor.modelo
+        log.info(
+            "descricao modelo=%s total=%dms obter=%dms preparar=%dms ia=%dms",
+            modelo_usado, _ms(inicio), etapas.obter_imagem, etapas.preparar_imagem, etapas.modelo_ia,
+        )
         return RespostaDescricao(
             **resultado.descricao.model_dump(),
             provedor=provedor.nome,
-            modelo=resultado.modelo or provedor.modelo,
+            modelo=modelo_usado,
             cache=False,
-            tempo_ms=int((time.perf_counter() - inicio) * 1000),
+            tempo_ms=_ms(inicio),
+            etapas_ms=etapas,
             uso=resultado.uso,
         )
 

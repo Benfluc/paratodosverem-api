@@ -36,6 +36,10 @@ def normalizar_imagem(dados: bytes, lado_maximo: int, max_pixels: int) -> bytes:
                 )
             if getattr(img, "is_animated", False):
                 img.seek(0)  # GIF/WebP animado: usa só o primeiro quadro
+            # JPEG: decodifica já reduzido (1/2, 1/4 ou 1/8), recurso nativo do formato.
+            # Uma foto de celular de 12 MP fica muito mais leve, o que pesa no plano gratuito.
+            if img.format == "JPEG":
+                img.draft("RGB", (lado_maximo, lado_maximo))  # nunca menor que o tamanho final
             img.load()
             img = ImageOps.exif_transpose(img)
             if img.mode in ("RGBA", "LA", "P"):
@@ -45,9 +49,10 @@ def normalizar_imagem(dados: bytes, lado_maximo: int, max_pixels: int) -> bytes:
                 img = fundo
             else:
                 img = img.convert("RGB")
-            img.thumbnail((lado_maximo, lado_maximo), Image.Resampling.LANCZOS)
+            # reducing_gap: reduz em blocos antes do filtro fino (mesma qualidade visível, bem mais rápido)
+            img.thumbnail((lado_maximo, lado_maximo), Image.Resampling.BICUBIC, reducing_gap=2.0)
             saida = io.BytesIO()
-            img.save(saida, format="JPEG", quality=85, optimize=True)
+            img.save(saida, format="JPEG", quality=85)
             return saida.getvalue()
     except Image.DecompressionBombError as exc:
         raise ErroImagem("Imagem com resolução grande demais.") from exc

@@ -12,7 +12,7 @@ API que recebe uma imagem e devolve **texto alternativo (`alt`)** e uma **descri
 | `frontend/index.html` | Página de demonstração: envia uma imagem e mostra o alt, a legenda e o HTML pronto |
 | `frontend/snippet/paratodosverem.js` | Script para sites: preenche o `alt` das imagens que não têm |
 | `frontend/snippet/exemplo.html` | Página de teste do script |
-| `backend/tests/` | 64 testes automatizados, incluindo segurança (sem gastar cota de IA) |
+| `backend/tests/` | 70 testes automatizados, incluindo segurança (sem gastar cota de IA) |
 
 ## Arquitetura
 
