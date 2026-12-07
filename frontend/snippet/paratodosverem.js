@@ -19,7 +19,8 @@
 
   var script = document.currentScript;
   if (!script) return;
-  var API = (script.getAttribute("data-api") || "").replace(/\/$/, "");
+  // Sem data-api, usa o próprio servidor de onde o script foi carregado
+  var API = (script.getAttribute("data-api") || new URL(script.src, location.href).origin).replace(/\/$/, "");
   var CHAVE = script.getAttribute("data-key") || "";
   var IDIOMA = script.getAttribute("data-idioma") || document.documentElement.lang || "pt-BR";
   var MAX_SIMULTANEAS = 2;
